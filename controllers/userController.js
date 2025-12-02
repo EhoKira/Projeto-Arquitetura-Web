@@ -2,13 +2,29 @@ const User = require('../models/User');
 const bcrypt = require('bcrypt');
 
 const userController = {
+  listUsers: async (req, res) => {
+    try {
+      const users = await User.find().lean().exec();
+      res.render('usersList', { usuarios: users, userName: req.session.userName });
+    } catch (error) {
+      console.error('Erro listando usuários:', error);
+      res.status(500).send('Erro Interno');
+    }
+  },
 
- createNewUser: async (req, res) => { 
+    // Renderizar form de criação 
+    getNewUserForm: (req, res) => {
+      res.render('formUsuario', { error: null});
+    },
+  
+  createNewUser: async (req, res) => { 
     try { 
-      const { nome, email, cargo, senha } = req.body; 
-       
+      const { nome, email, cargo, senha } = req.body;
+      if (!nome || !email || !cargo || !senha) {
+        return res.status(400).render('formUsuario', { error: 'Preencha todos os campos.' });
+      }
       const hashedPassword = await bcrypt.hash(senha, 10);  
- 
+
       // 2. Criar usuário com a senha CRIPTOGRAFADA 
       await User.create({ 
         nome, 
@@ -17,8 +33,9 @@ const userController = {
         password: hashedPassword 
       }); 
  
-      res.redirect('/login');
-    } catch (error) { 
+      res.redirect('/users');
+    } catch (error) {
+      console.error('Erro criando usuário:', error); 
       res.status(500).send("Erro ao criar usuário: " + error.message); 
     } 
   },
@@ -35,17 +52,13 @@ const userController = {
       // Passa a lista de usuários E o nome do usuário logado para a View
       res.render('usersList', { 
         usuarios: users,
-        userName: loggedInUserName // <-- VARIÁVEL ENVIADA PARA O EJS
+        userName: req.session.userName
       });
     } catch (error) {
       res.status(500).send("Erro ao buscar usuários: " + error.message);
     }
   },
 
-  // Renderizar form de criação 
-  getNewUserForm: (req, res) => {
-    res.render('formUsuario');
-  },
 
   // --- DELETE ---
   deleteUser: async (req, res) => {
@@ -54,6 +67,7 @@ const userController = {
       await User.findByIdAndDelete(id); 
       res.redirect('/users');
     } catch (error) {
+      console.error('Erro deletando usuário:', error);
       res.status(500).send("Erro ao deletar: " + error.message);
     }
   },
@@ -62,9 +76,11 @@ const userController = {
   getEditUserForm: async (req, res) => {
     try {
       const id = req.params.id;
-      const user = await User.findById(id); 
-      res.render('editUsuario', { user: user });
+      const user = await User.findById(id).lean().exec();
+      if (!user) return res.status(404).send("Usuário não encontrado");
+      res.render('editUsuario', { user });
     } catch (error) {
+      console.error('Erro obtendo usuário:', error);
       res.status(500).send("Erro ao buscar para editar");
     }
   },
@@ -77,9 +93,10 @@ const userController = {
         nome: req.body.nome_usuario,
         cargo: req.body.cargo_usuario
       };
-      await User.findByIdAndUpdate(id, dadosAtualizados);
+      await User.findByIdAndUpdate(id, dadosAtualizados).exec();
       res.redirect('/users');
     } catch (error) {
+      console.error('Erro atualizando usuário:', error);
       res.status(500).send("Erro ao atualizar");
     }
   }

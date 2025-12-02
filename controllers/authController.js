@@ -3,31 +3,34 @@
 const User = require('../models/User');
 const bcrypt = require('bcrypt');
 
+const getLoginForm = (req, res) => {
+    const error = req.query.erro || null;
+    res.render('login', { error });
+};
+
 // --- Lógica de Login (POST) ---
 const login = async (req, res) => {
-  const { email, senha } = req.body; 
+  const { email, senha } = req.body;
+if (!email || !senha) {
+    return res.status(400).render('login', { error: 'Preencha e-mail e senha.' });
+}
 
   try {
-    const user = await User.findOne({ email: email });
-    
-    if (!user) {
-      return res.redirect('/login?erro=usuario_nao_encontrado'); 
-    }
+    const user = await User.findOne({ email: email }).exec();
+    if (!user) return res.status(401).render('login', { error: 'Credenciais incorretas.' });
 
-    const isMatch = await bcrypt.compare(senha, user.password);
-    
-    if (!isMatch) {
-      return res.redirect('/login?erro=senha_incorreta');
-    }
+    const isMatch = await bcrypt.compare(senha, user.password || user.senha || '');
+    if (!isMatch) return res.status(401).render('login', { error: 'Credenciais incorretas.' });
 
     req.session.userId = user._id;
-    req.session.userName = user.nome;
-    
-    return res.redirect('/users');
-    
-  } catch (error) {
-    console.error("Erro no login:", error);
-    return res.status(500).send("Erro interno no servidor.");
+    req.session.userName = user.nome;
+    req.session.save(err => {
+        if (err) console.error("Erro ao salvar sessão:", err);
+        res.redirect('/users');
+    });
+  } catch (err) {
+    console.error("Erro no login:", err);
+    res.status(500).render('login', { error: "Erro interno no servidor."});
   }
 };
 
@@ -37,7 +40,6 @@ const logout = (req, res) => {
     if (err) {
       console.error('Erro ao destruir sessão:', err);
     }
-    
     res.clearCookie('connect.sid'); 
     res.redirect('/login');
   });
@@ -45,15 +47,18 @@ const logout = (req, res) => {
 
 // --- Lógica de Registro (GET: Renderizar form) ---
 const getRegisterForm = (req, res) => {
-    // Passa o erro de e-mail existente para a view de registro
-    res.render('register', { erro: req.query.erro });
+    const error = req.query.erro || null;
+    res.render('register', { error });
 };
 
 // --- Lógica de Registro (POST: Criar usuário) ---
 const registerUser = async (req, res) => {
     const { nome, email, senha, cargo } = req.body;
-    
-    try {
+    if (!nome || !email || !senha || !cargo) {
+        return res.status(400).render('register', { error: 'Preencha todos os campos.' });
+    }
+
+    try {
         const hashedPassword = await bcrypt.hash(senha, 10); 
 
         await User.create({
@@ -62,7 +67,7 @@ const registerUser = async (req, res) => {
             password: hashedPassword,
             cargo
         });
-        
+
         // Redireciona para login com mensagem de sucesso
         res.redirect('/login?sucesso=cadastro');
 
@@ -72,12 +77,13 @@ const registerUser = async (req, res) => {
             return res.redirect('/register?erro=email_existente');
         }
         console.error("Erro ao registrar usuário:", error);
-        return res.status(500).send("Erro interno ao registrar.");
+        return res.status(500).render('register', { error: "Erro interno ao registrar."});
     }
 };
 
 // [CRUCIAL] Exporta todas as funções de uma vez só
-module.exports = { 
+module.exports = {
+    getLoginForm, 
     login, 
     logout, 
     getRegisterForm, 
