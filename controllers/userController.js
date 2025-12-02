@@ -1,6 +1,27 @@
 const User = require('../models/User');
+const bcrypt = require('bcrypt');
 
 const userController = {
+
+ createNewUser: async (req, res) => { 
+    try { 
+      const { nome, email, cargo, senha } = req.body; 
+       
+      const hashedPassword = await bcrypt.hash(senha, 10);  
+ 
+      // 2. Criar usuário com a senha CRIPTOGRAFADA 
+      await User.create({ 
+        nome, 
+        email, 
+        cargo, 
+        password: hashedPassword 
+      }); 
+ 
+      res.redirect('/login');
+    } catch (error) { 
+      res.status(500).send("Erro ao criar usuário: " + error.message); 
+    } 
+  },
 
   // READ: Buscar todos (Esta rota é protegida pelo middleware isAuth no server.js)
   getAllUsers: async (req, res) => {
